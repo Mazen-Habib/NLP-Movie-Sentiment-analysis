@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IMDb Sentiment Analyzer — NLP Project</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #0a0c10;
+    --surface:   #111318;
+    --card:      #161b24;
+    --border:    #1e2738;
+    --accent:    #4f8ef7;
+    --accent2:   #f7c948;
+    --pos:       #22c55e;
+    --neg:       #f43f5e;
+    --neu:       #94a3b8;
+    --text:      #e8ecf4;
+    --muted:     #64748b;
+    --glow-pos:  0 0 40px rgba(34,197,94,0.18);
+    --glow-neg:  0 0 40px rgba(244,63,94,0.18);
+    --glow-acc:  0 0 60px rgba(79,142,247,0.12);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Outfit', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Background ─────────────────────────────── */
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(79,142,247,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(79,142,247,0.035) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .bg-blob {
+    position: fixed; z-index: 0; pointer-events: none; border-radius: 50%;
+    filter: blur(90px); opacity: 0.25;
+  }
+  .blob1 { width:600px; height:600px; background: radial-gradient(circle, #4f8ef7 0%, transparent 70%); top:-200px; left:-200px; }
+  .blob2 { width:400px; height:400px; background: radial-gradient(circle, #f7c948 0%, transparent 70%); bottom:-100px; right:-100px; }
+
+  /* ── Layout ─────────────────────────────────── */
+  .wrapper { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 40px 24px 80px; }
+
+  /* ── Header ─────────────────────────────────── */
+  header { text-align: center; margin-bottom: 52px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(79,142,247,0.1); border: 1px solid rgba(79,142,247,0.3);
+    border-radius: 999px; padding: 6px 16px; font-size: 12px;
+    font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 20px;
+    animation: fadeDown 0.5s ease both;
+  }
+  .badge-dot { width:6px; height:6px; border-radius:50%; background:var(--accent); animation: pulse 2s infinite; }
+
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+    line-height: 1.1;
+    color: var(--text);
+    animation: fadeDown 0.5s 0.1s ease both;
+  }
+  h1 em { font-style: italic; color: var(--accent2); }
+  .subtitle {
+    margin-top: 14px; color: var(--muted); font-size: 15px; font-weight: 400;
+    max-width: 520px; margin-left: auto; margin-right: auto; line-height: 1.6;
+    animation: fadeDown 0.5s 0.2s ease both;
+  }
+
+  /* ── Stats bar ───────────────────────────────── */
+  .stats-bar {
+    display: flex; justify-content: center; gap: 32px; flex-wrap: wrap;
+    margin: 28px 0 0;
+    animation: fadeDown 0.5s 0.3s ease both;
+  }
+  .stat { text-align: center; }
+  .stat-val { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1; }
+  .stat-val.green { color: var(--pos); }
+  .stat-val.blue  { color: var(--accent); }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
+  .stat-sep { width: 1px; background: var(--border); align-self: stretch; }
+
+  /* ── Main card ───────────────────────────────── */
+  .main-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 32px;
+    animation: fadeUp 0.6s 0.3s ease both;
+    box-shadow: var(--glow-acc);
+  }
+
+  .input-label {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px;
+  }
+  .input-label span { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .char-count { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); }
+
+  textarea {
+    width: 100%; min-height: 160px; resize: vertical;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px; color: var(--text);
+    font-family: 'Outfit', sans-serif; font-size: 15px; line-height: 1.6;
+    outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79,142,247,0.12);
+  }
+  textarea::placeholder { color: var(--muted); }
+
+  /* ── Example pills ───────────────────────────── */
+  .examples { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .examples-label { font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: 2px; width: 100%; }
+  .pill {
+    padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s; border: 1px solid var(--border);
+    background: var(--surface); color: var(--muted);
+    white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis;
+  }
+  .pill:hover { border-color: var(--accent); color: var(--accent); background: rgba(79,142,247,0.06); }
+  .pill.pos { border-color: rgba(34,197,94,0.3); color: var(--pos); }
+  .pill.pos:hover { background: rgba(34,197,94,0.08); }
+  .pill.neg { border-color: rgba(244,63,94,0.3); color: var(--neg); }
+  .pill.neg:hover { background: rgba(244,63,94,0.08); }
+
+  /* ── Analyse button ──────────────────────────── */
+  .btn-row { margin-top: 20px; display: flex; gap: 12px; align-items: center; }
+  .btn-analyze {
+    flex: 1; padding: 14px 28px; border-radius: 12px; border: none; cursor: pointer;
+    background: linear-gradient(135deg, #4f8ef7, #3b6fd4);
+    color: #fff; font-family: 'Outfit', sans-serif; font-size: 15px; font-weight: 600;
+    letter-spacing: 0.02em; transition: all 0.2s;
+    box-shadow: 0 4px 20px rgba(79,142,247,0.3);
+  }
+  .btn-analyze:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 28px rgba(79,142,247,0.45); }
+  .btn-analyze:active:not(:disabled) { transform: translateY(0); }
+  .btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-clear {
+    padding: 14px 20px; border-radius: 12px; border: 1px solid var(--border);
+    background: transparent; color: var(--muted); cursor: pointer;
+    font-family: 'Outfit', sans-serif; font-size: 14px; font-weight: 500;
+    transition: all 0.15s;
+  }
+  .btn-clear:hover { border-color: var(--neg); color: var(--neg); }
+
+  /* ── Result ──────────────────────────────────── */
+  #result { margin-top: 28px; }
+
+  .result-card {
+    border-radius: 16px; padding: 28px; border: 1px solid;
+    animation: resultIn 0.4s ease both;
+  }
+  .result-card.positive { border-color: rgba(34,197,94,0.35); background: rgba(34,197,94,0.06); box-shadow: var(--glow-pos); }
+  .result-card.negative { border-color: rgba(244,63,94,0.35); background: rgba(244,63,94,0.06); box-shadow: var(--glow-neg); }
+
+  .result-top { display: flex; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
+  .sentiment-icon { font-size: 52px; line-height: 1; flex-shrink: 0; animation: iconPop 0.4s 0.1s ease both; }
+  .sentiment-info { flex: 1; min-width: 200px; }
+  .sentiment-label {
+    font-family: 'DM Serif Display', serif;
+    font-size: 2.2rem; line-height: 1; margin-bottom: 4px;
+  }
+  .sentiment-label.positive { color: var(--pos); }
+  .sentiment-label.negative { color: var(--neg); }
+  .confidence-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .conf-bar-wrap { flex: 1; height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; }
+  .conf-bar { height: 100%; border-radius: 99px; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
+  .conf-bar.positive { background: linear-gradient(90deg, #16a34a, #22c55e); }
+  .conf-bar.negative { background: linear-gradient(90deg, #be123c, #f43f5e); }
+  .conf-pct { font-family: 'DM Mono', monospace; font-size: 13px; font-weight: 500; min-width: 44px; text-align: right; }
+  .conf-pct.positive { color: var(--pos); }
+  .conf-pct.negative { color: var(--neg); }
+
+  .result-divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+  .analysis-section { margin-top: 4px; }
+  .analysis-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; margin-bottom: 8px; }
+  .analysis-text { font-size: 14px; line-height: 1.65; color: var(--text); }
+
+  .keywords { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .kw {
+    padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    border: 1px solid;
+  }
+  .kw.pos { color: var(--pos); border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.08); }
+  .kw.neg { color: var(--neg); border-color: rgba(244,63,94,0.4); background: rgba(244,63,94,0.08); }
+  .kw.neu { color: var(--neu); border-color: rgba(148,163,184,0.3); background: rgba(148,163,184,0.06); }
+
+  /* ── Loading ─────────────────────────────────── */
+  .loading {
+    display: flex; align-items: center; justify-content: center;
+    gap: 14px; padding: 32px; color: var(--muted);
+    font-size: 14px; font-weight: 500;
+  }
+  .spinner {
+    width: 28px; height: 28px; border: 2px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  /* ── History ─────────────────────────────────── */
+  .history-section { margin-top: 48px; animation: fadeUp 0.6s 0.5s ease both; }
+  .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .section-title { font-family: 'DM Serif Display', serif; font-size: 1.3rem; color: var(--text); }
+  .btn-clear-hist {
+    font-size: 12px; color: var(--muted); background: none; border: none; cursor: pointer;
+    font-family: 'Outfit', sans-serif; font-weight: 500;
+  }
+  .btn-clear-hist:hover { color: var(--neg); }
+  .history-empty { text-align: center; color: var(--muted); font-size: 14px; padding: 32px; border: 1px dashed var(--border); border-radius: 12px; }
+
+  .history-list { display: flex; flex-direction: column; gap: 10px; }
+  .history-item {
+    display: flex; align-items: flex-start; gap: 14px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px; cursor: pointer;
+    transition: border-color 0.15s; animation: fadeUp 0.3s ease both;
+  }
+  .history-item:hover { border-color: var(--accent); }
+  .hist-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+  .hist-dot.positive { background: var(--pos); box-shadow: 0 0 8px rgba(34,197,94,0.5); }
+  .hist-dot.negative { background: var(--neg); box-shadow: 0 0 8px rgba(244,63,94,0.5); }
+  .hist-text { flex: 1; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .hist-text strong { color: var(--text); }
+  .hist-badge { font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500; flex-shrink: 0; padding: 3px 8px; border-radius: 6px; }
+  .hist-badge.positive { color: var(--pos); background: rgba(34,197,94,0.1); }
+  .hist-badge.negative { color: var(--neg); background: rgba(244,63,94,0.1); }
+
+  /* ── Info cards ──────────────────────────────── */
+  .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 48px; animation: fadeUp 0.6s 0.6s ease both; }
+  .info-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+  .info-card-icon { font-size: 22px; margin-bottom: 10px; }
+  .info-card-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  .info-card-text { font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+  /* ── Footer ──────────────────────────────────── */
+  footer { text-align: center; margin-top: 60px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+  footer span { color: var(--accent); font-weight: 600; }
+
+  /* ── Animations ──────────────────────────────── */
+  @keyframes fadeDown  { from { opacity:0; transform:translateY(-14px); } to { opacity:1; transform:none; } }
+  @keyframes fadeUp    { from { opacity:0; transform:translateY(16px);  } to { opacity:1; transform:none; } }
+  @keyframes resultIn  { from { opacity:0; transform:scale(0.97); } to { opacity:1; transform:scale(1); } }
+  @keyframes iconPop   { from { opacity:0; transform:scale(0.5) rotate(-10deg); } to { opacity:1; transform:scale(1) rotate(0deg); } }
+  @keyframes spin      { to { transform: rotate(360deg); } }
+  @keyframes pulse     { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+
+  @media (max-width: 540px) {
+    .stats-bar { gap: 20px; }
+    .stat-sep { display: none; }
+    .result-top { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="bg-blob blob1"></div>
+<div class="bg-blob blob2"></div>
+
+<div class="wrapper">
+
+  <!-- Header -->
+  <header>
+    <div class="badge"><span class="badge-dot"></span>NLP Project — BS(CS) 7A</div>
+    <h1>Movie Review<br><em>Sentiment Analyzer</em></h1>
+    <p class="subtitle">Paste any IMDb movie review and instantly discover whether the sentiment is positive or negative — powered by a Logistic Regression model trained on 50,000 reviews.</p>
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-val green">89.37%</div><div class="stat-label">Accuracy</div></div>
+      <div class="stat-sep"></div>
+      <div class="stat"><div class="stat-val">50,000</div><div class="stat-label">Training Reviews</div></div>
+      <div class="stat-sep"></div>
+      <div class="stat"><div class="stat-val blue">TF-IDF</div><div class="stat-label">Feature Method</div></div>
+      <div class="stat-sep"></div>
+      <div class="stat"><div class="stat-val">3</div><div class="stat-label">Models Compared</div></div>
+    </div>
+  </header>
+
+  <!-- Main input card -->
+  <div class="main-card">
+    <div class="input-label">
+      <span>Enter Movie Review</span>
+      <span class="char-count" id="charCount">0 chars</span>
+    </div>
+    <textarea id="reviewInput" placeholder="e.g. This film is an absolute masterpiece. The acting is superb and the story kept me completely hooked from start to finish..." spellcheck="false"></textarea>
+
+    <div class="examples">
+      <div class="examples-label">Try an example:</div>
+      <div class="pill pos" onclick="setExample(this)">A brilliant film — one of the best I've ever seen.</div>
+      <div class="pill neg" onclick="setExample(this)">Terrible plot, bad acting, complete waste of time.</div>
+      <div class="pill neu" onclick="setExample(this)">Oh sure, the acting was absolutely wonderful... if you enjoy watching paint dry.</div>
+      <div class="pill pos" onclick="setExample(this)">A true masterpiece of modern cinema. Deeply moving and beautifully crafted.</div>
+      <div class="pill neg" onclick="setExample(this)">I fell asleep halfway through. Nothing makes sense and the ending was awful.</div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">Analyze Sentiment</button>
+      <button class="btn-clear" onclick="clearAll()">Clear</button>
+    </div>
+
+    <div id="result"></div>
+  </div>
+
+  <!-- Analysis history -->
+  <div class="history-section">
+    <div class="section-header">
+      <div class="section-title">Analysis History</div>
+      <button class="btn-clear-hist" onclick="clearHistory()">Clear all</button>
+    </div>
+    <div id="historyList"><div class="history-empty">No analyses yet. Enter a review above to get started.</div></div>
+  </div>
+
+  <!-- Info cards -->
+  <div class="info-grid">
+    <div class="info-card">
+      <div class="info-card-icon">🧠</div>
+      <div class="info-card-title">Best Model: Logistic Regression</div>
+      <div class="info-card-text">Achieved 89.37% accuracy on 10,000 test reviews. Outperformed Naïve Bayes (86.48%) and Linear SVM (88.60%).</div>
+    </div>
+    <div class="info-card">
+      <div class="info-card-icon">🔤</div>
+      <div class="info-card-title">TF-IDF Features</div>
+      <div class="info-card-text">10,000 unigram + bigram features. Words like "masterpiece" and "dreadful" carry high IDF weight as strong sentiment signals.</div>
+    </div>
+    <div class="info-card">
+      <div class="info-card-icon">⚠️</div>
+      <div class="info-card-title">Known Limitations</div>
+      <div class="info-card-text">Struggles with sarcasm ("wonderful... if you enjoy watching paint dry") and mixed-sentiment reviews. Future: fine-tuned BERT.</div>
+    </div>
+    <div class="info-card">
+      <div class="info-card-icon">📊</div>
+      <div class="info-card-title">Dataset</div>
+      <div class="info-card-text">Kaggle IMDB Dataset — 50,000 reviews, perfectly balanced: 25,000 positive and 25,000 negative labels.</div>
+    </div>
+  </div>
+
+  <footer>
+    <p>IMDb Sentiment Analyzer &nbsp;·&nbsp; <span>Saira Hameed</span> &nbsp;·&nbsp; NLP Spring 2026</p>
+    <p>Bahria University Islamabad Campus &nbsp;·&nbsp; BS(CS) 7A</p>
+  </footer>
+
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+let history = [];
+
+// ── Char counter ──────────────────────────────────────────────────────────────
+document.getElementById('reviewInput').addEventListener('input', function() {
+  document.getElementById('charCount').textContent = this.value.length + ' chars';
+});
+
+// ── Set example ───────────────────────────────────────────────────────────────
+function setExample(el) {
+  document.getElementById('reviewInput').value = el.textContent.trim();
+  document.getElementById('charCount').textContent = el.textContent.trim().length + ' chars';
+  document.getElementById('result').innerHTML = '';
+}
+
+// ── Clear ─────────────────────────────────────────────────────────────────────
+function clearAll() {
+  document.getElementById('reviewInput').value = '';
+  document.getElementById('charCount').textContent = '0 chars';
+  document.getElementById('result').innerHTML = '';
+}
+
+function clearHistory() {
+  history = [];
+  renderHistory();
+}
+
+// ── Analyze ───────────────────────────────────────────────────────────────────
+async function analyze() {
+  const review = document.getElementById('reviewInput').value.trim();
+  if (!review) {
+    showError('Please enter a movie review to analyze.');
+    return;
+  }
+
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  btn.textContent = 'Analyzing…';
+
+  document.getElementById('result').innerHTML = `
+    <div class="loading">
+      <div class="spinner"></div>
+      <span>Running sentiment analysis pipeline…</span>
+    </div>`;
+
+  try {
+    // Call local Flask backend
+    const response = await fetch('http://localhost:5000/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ review: review })
+    });
+
+    if (!response.ok) {
+      throw new Error('Backend error: ' + response.statusText);
+    }
+
+    const result = await response.json();
+    if (result.error) {
+      throw new Error(result.error);
+    }
+    showResult(result, review);
+
+    // Add to history
+    history.unshift({ review: review.slice(0, 90) + (review.length > 90 ? '…' : ''), sentiment: result.sentiment, confidence: result.confidence });
+    if (history.length > 8) history.pop();
+    renderHistory();
+
+  } catch (err) {
+    const msg = err.message.includes('localhost:5000') 
+      ? '⚠️ Backend not running. Start the Flask server with: python app.py'
+      : 'Analysis failed: ' + err.message;
+    showError(msg);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Analyze Sentiment';
+  }
+}
+
+// ── Render result ─────────────────────────────────────────────────────────────
+function showResult(r, review) {
+  const icon     = r.sentiment === 'positive' ? '😍' : '😤';
+  const pct      = Math.round(r.confidence * 100);
+  const posWords = (r.key_positive_words || []).map(w => `<span class="kw pos">${w}</span>`).join('');
+  const negWords = (r.key_negative_words || []).map(w => `<span class="kw neg">${w}</span>`).join('');
+  const allKws   = posWords + negWords || '<span class="kw neu">no strong signals</span>';
+
+  const edgeHtml = r.edge_case ? `
+    <hr class="result-divider">
+    <div class="analysis-section">
+      <div class="analysis-title">⚠ Edge Case Detected</div>
+      <div class="analysis-text">${r.edge_case_note}</div>
+    </div>` : '';
+
+  document.getElementById('result').innerHTML = `
+    <div class="result-card ${r.sentiment}">
+      <div class="result-top">
+        <div class="sentiment-icon">${icon}</div>
+        <div class="sentiment-info">
+          <div class="sentiment-label ${r.sentiment}">${r.sentiment.toUpperCase()}</div>
+          <div style="font-size:13px;color:var(--muted);margin-top:2px;">Sentiment detected with ${pct}% confidence</div>
+          <div class="confidence-row">
+            <div class="conf-bar-wrap"><div class="conf-bar ${r.sentiment}" style="width:0%" id="confBar"></div></div>
+            <div class="conf-pct ${r.sentiment}">${pct}%</div>
+          </div>
+        </div>
+      </div>
+      <hr class="result-divider">
+      <div class="analysis-section">
+        <div class="analysis-title">Model Reasoning</div>
+        <div class="analysis-text">${r.reasoning}</div>
+      </div>
+      <hr class="result-divider">
+      <div class="analysis-section">
+        <div class="analysis-title">Key Signal Words</div>
+        <div class="keywords">${allKws}</div>
+      </div>
+      ${edgeHtml}
+    </div>`;
+
+  // Animate confidence bar
+  setTimeout(() => {
+    const bar = document.getElementById('confBar');
+    if (bar) bar.style.width = pct + '%';
+  }, 50);
+}
+
+function showError(msg) {
+  document.getElementById('result').innerHTML = `
+    <div class="result-card negative">
+      <div style="font-size:14px;color:var(--neg);">⚠ ${msg}</div>
+    </div>`;
+}
+
+// ── Render history ────────────────────────────────────────────────────────────
+function renderHistory() {
+  const el = document.getElementById('historyList');
+  if (history.length === 0) {
+    el.innerHTML = '<div class="history-empty">No analyses yet. Enter a review above to get started.</div>';
+    return;
+  }
+  el.innerHTML = history.map((h, i) => `
+    <div class="history-item" onclick="loadHistory(${i})" style="animation-delay:${i*0.04}s">
+      <div class="hist-dot ${h.sentiment}"></div>
+      <div class="hist-text"><strong>${h.review}</strong></div>
+      <div class="hist-badge ${h.sentiment}">${Math.round(h.confidence*100)}%</div>
+    </div>`).join('');
+}
+
+function loadHistory(i) {
+  const h = history[i];
+  const full = h.review.replace('…','');
+  document.getElementById('reviewInput').value = full;
+  document.getElementById('charCount').textContent = full.length + ' chars';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── Enter key shortcut ────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') analyze();
+});
+</script>
+</body>
+</html>
